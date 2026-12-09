@@ -27,6 +27,7 @@ jobs:
     env:
       SQLDEVELOPER_VERSION: ${{ inputs.sqldeveloper_version }}
       BASE_IMAGE: gvenzl/oracle-free:23-slim-faststart
+      CONTAINER_NAME: oracle-sqldeveloper-x86_64
       ARCHIVE_NAME: oracle-sqldeveloper-x86_64.tar.xz
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +45,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends python3-venv xz-utils
           /usr/bin/python3 -m venv "$RUNNER_TEMP/chroot-distro"
-          "$RUNNER_TEMP/chroot-distro/bin/pip" install 'chroot-distro'
+          "$RUNNER_TEMP/chroot-distro/bin/pip" install 'chroot-distro>=3.4.0'
 
       - name: Check script syntax
         run: |
@@ -62,22 +63,32 @@ jobs:
             --build-arg HOST_GID=1000 \
             --build-arg ORACLE_PASSWORD=password \
             --tag oracle-sqldeveloper:latest \
-            --install-as oracle-sqldeveloper \
+            --install-as "$CONTAINER_NAME" \
             .
 
       - name: Archive the built container
         run: |
           archive="$RUNNER_TEMP/$ARCHIVE_NAME"
-          sudo "$RUNNER_TEMP/chroot-distro/bin/chroot-distro" backup oracle-sqldeveloper \
+          sudo "$RUNNER_TEMP/chroot-distro/bin/chroot-distro" backup "$CONTAINER_NAME" \
             --output "$archive"
           size=$(stat --format=%s "$archive")
           if (( size == 0 || size >= 2147483648 )); then
             echo "::error::Archive is $size bytes; GitHub release assets must be smaller than 2 GiB."
             exit 1
           fi
-          tar -tf "$archive" > "$RUNNER_TEMP/archive-members.txt"
-          grep -Fxq 'oracle-sqldeveloper/manifest.json' "$RUNNER_TEMP/archive-members.txt"
-          grep -Fxq 'oracle-sqldeveloper/rootfs/opt/sqldeveloper/sqldeveloper.sh' "$RUNNER_TEMP/archive-members.txt"
+          LC_ALL=C tar --numeric-owner -tvf "$archive" > "$RUNNER_TEMP/archive-members.txt"
+          awk -v container="$CONTAINER_NAME" '
+            $NF == container "/manifest.json" && $1 ~ /^-/ { manifest = 1 }
+            $NF == container "/rootfs/opt/sqldeveloper/sqldeveloper.sh" && $1 ~ /^-/ { launcher = 1 }
+            $NF == container "/rootfs/home/sqldev/" || $NF == container "/rootfs/home/sqldev" {
+              home = ($1 == "drwx------" && $2 == "1000/1000")
+            }
+            END {
+              if (!manifest || !launcher) print "::error::Archive is missing the manifest or SQL Developer launcher."
+              if (!home) print "::error::Archive must contain /home/sqldev owned by UID/GID 1000 with mode 0700."
+              exit !(manifest && launcher && home)
+            }
+          ' "$RUNNER_TEMP/archive-members.txt"
           echo "ARCHIVE_SIZE=$size" >> "$GITHUB_ENV"
           echo "ARCHIVE_SHA256=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
 
@@ -93,8 +104,8 @@ jobs:
           ## Install and run
 
           \`\`\`sh
-          chroot-distro install --name oracle-sqldeveloper https://github.com/$GITHUB_REPOSITORY/releases/download/sqldeveloper-$SQLDEVELOPER_VERSION/$ARCHIVE_NAME
-          CD_USE_NS=1 chroot-distro run --shared-display oracle-sqldeveloper
+          chroot-distro install --name "$CONTAINER_NAME" https://github.com/$GITHUB_REPOSITORY/releases/download/sqldeveloper-$SQLDEVELOPER_VERSION/$ARCHIVE_NAME
+          chroot-distro run "$CONTAINER_NAME" --shared-display
           \`\`\`
 
           ## SHA-256

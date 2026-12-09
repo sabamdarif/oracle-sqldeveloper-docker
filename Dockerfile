@@ -75,6 +75,7 @@ RUN /opt/java/bin/javac -cp '/opt/sqldeveloper/sqldeveloper/lib/*' \
     /usr/local/lib/sqldeveloper-bootstrap/SeedSqlDeveloperConnection.java
 COPY --chmod=644 tnsnames.ora /opt/sqldeveloper/network/admin/tnsnames.ora
 RUN chown -R sqldev:sqldev /home/sqldev \
+    && chmod 0700 /home/sqldev \
     && chmod -R a+rX /opt/sqldeveloper
 
 ENV HOME=/home/sqldev
@@ -92,5 +93,7 @@ EXPOSE 1521
 HEALTHCHECK CMD sudo -iu oracle healthcheck.sh >/dev/null || exit 1
 
 USER sqldev
+RUN test "$(stat -c '%u:%g' "$HOME")" = "${HOST_UID}:${HOST_GID}" \
+    && test -r "$HOME" && test -w "$HOME" && test -x "$HOME"
 WORKDIR /opt/sqldeveloper
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

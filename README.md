@@ -6,7 +6,7 @@ Run Oracle Database Free and the SQL Developer desktop app together with
 ## Requirements
 
 - Linux x64 with a desktop display.
-- [chroot-distro](https://github.com/sabamdarif/chroot-distro) installed.
+- [chroot-distro](https://github.com/sabamdarif/chroot-distro) 3.4.0 or newer.
 - At least 2 GB of free memory for Oracle, plus memory for SQL Developer.
 
 ## Install the latest prebuilt image
@@ -15,12 +15,12 @@ Download the archive from the [latest release](https://github.com/sabamdarif/ora
 then install it without building locally:
 
 ```sh
-chroot-distro install --name oracle-sqldeveloper ./oracle-sqldeveloper-x86_64.tar.xz
-CD_USE_NS=1 chroot-distro run --shared-display --env ORACLE_PASSWORD=change-me oracle-sqldeveloper
+chroot-distro install ./oracle-sqldeveloper-x86_64.tar.xz
+chroot-distro run oracle-sqldeveloper-x86_64 --shared-display
 ```
 
 - The prebuilt image uses UID/GID `1000` and the default password `password`.
-  Override the password as shown above.
+  Add `--env ORACLE_PASSWORD=change-me` to the run command to override it.
 - Installing a new release does not update an existing container. Use a new name
   or back up your database before removing the old container.
 
@@ -37,7 +37,7 @@ chroot-distro build \
     --build-arg HOST_GID="$(id -g)" \
     --build-arg ORACLE_PASSWORD=password \
     -t oracle-sqldeveloper:latest \
-    --install-as oracle-sqldeveloper \
+    --install-as oracle-sqldeveloper-x86_64 \
     .
 ```
 
@@ -47,7 +47,7 @@ chroot-distro build \
 ## Run
 
 ```sh
-CD_USE_NS=1 chroot-distro run --shared-display oracle-sqldeveloper
+chroot-distro run oracle-sqldeveloper-x86_64 --shared-display
 ```
 
 - Use the name you chose during installation.
